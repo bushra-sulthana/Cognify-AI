@@ -37,7 +37,7 @@ Language models cannot tell the difference between a fact they learned and a pla
 - Claim extraction with JSON output and a rule-based fallback for broken JSON.
 - Local RAG: `.txt`, `.md`, `.pdf` → chunks → MiniLM embeddings → FAISS.
 - NLI verification with `cross-encoder/nli-deberta-v3-base` and a lexical fallback.
-- Transparent, configurable risk formula (40/30/20/10).
+- Transparent, configurable risk formula.
 - Self-correction loop with a maximum-iteration guard and a "never accept a worse rewrite" rule.
 - Confidence score, verification status, correction trace, per-claim evidence with sources.
 - FastAPI backend with automatic docs at `/docs`, plus a static frontend on the same port.
