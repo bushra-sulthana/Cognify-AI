@@ -134,8 +134,10 @@ def get_config() -> dict:
 
 
 @app.post("/api/reload-kb", tags=["system"])
-def reload_knowledge_base() -> dict:
+def reload_knowledge_base(user: dict = Depends(require_user)) -> dict:
     """Rebuild the vector index after you add documents to knowledge_base/."""
+    if user.get("demo"):
+        raise HTTPException(status_code=403, detail="Demo users cannot rebuild the shared knowledge base.")
     try:
         knowledge_base.build(force=True)
     except Exception as exc:  # noqa: BLE001

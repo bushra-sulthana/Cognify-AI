@@ -502,3 +502,25 @@ button { color: inherit; cursor: pointer; }
 .chip.static { padding-right: 8px; }
 .msg-notes { margin-top: 8px; color: #e0c56e; font-size: 10px; line-height: 1.5; }
 @media (max-width: 900px) { .composer-hint { display: none; } }
+
+/* audio: voice input + read aloud */
+.mic-button { font-size: 14px; }
+.mic-button[hidden] { display: none; }
+.mic-button.recording { border-color: #ff6b81; background: #2a1620; color: #fff; animation: micPulse 1.2s ease-in-out infinite; }
+@keyframes micPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 107, 129, .45); } 50% { box-shadow: 0 0 0 6px rgba(255, 107, 129, 0); } }
+.message-tools button.speaking { border-color: var(--purple); color: #fff; }
+
+/* Guest access uses the existing Cognify palette. */
+.demo-login {
+  width: 100%; margin-top: 10px; padding: 12px;
+  border: 1px solid #64748b; border-radius: 10px;
+  background: transparent; color: inherit; font: inherit; cursor: pointer;
+}
+.demo-login:hover { background: rgba(128, 140, 180, .14); }
+.demo-login:disabled { opacity: .6; cursor: wait; }
+.demo-indicator {
+  color: #c4b5fd; background: rgba(124, 58, 237, .18);
+  border: 1px solid rgba(167, 139, 250, .45);
+  padding: 5px 10px; border-radius: 20px; font-size: 12px;
+}
+.demo-indicator[hidden] { display: none; }

@@ -10,7 +10,9 @@
     highlight: false,         // risk highlighting is OFF by default
     level: Number(localStorage.getItem("cognify.level")) || 2,   // 1 School, 2 College, 3 Postgraduate
     pending: [],              // files added with the + button, not sent yet
-    user: null
+    user: null,
+    demo: false,
+    sessionVersion: 0
   };
 
   const LEVEL_NAME = {1: "School", 2: "College", 3: "Postgraduate"};
@@ -40,19 +42,66 @@
 
   function showAuth() {
     state.user = null;
+    state.demo = false;
+    $("demoIndicator").hidden = true;
     $("authScreen").hidden = false;
     $("logoutBtn").hidden = true;
     $("authEmail").focus();
   }
 
-  function setUser(email) {
+  function setUser(email, demo = false) {
     state.user = email;
+    state.demo = demo;
+    $("demoIndicator").hidden = !demo;
+    if (demo) seedDemo();
     $("authScreen").hidden = true;
     $("profileName").textContent = email;
-    $("profileSub").textContent = "Signed in";
+    $("profileSub").textContent = demo ? "Guest workspace" : "Signed in";
     $("avatarLetter").textContent = (email || "C")[0].toUpperCase();
     $("logoutBtn").hidden = false;
   }
+
+  // Illustrative, browser-memory-only examples; not real verification results.
+  function seedDemo() {
+    state.chats = [{
+      id: "demo-example", title: "Sample: Photosynthesis",
+      messages: [
+        {role: "user", content: "Explain photosynthesis in simple terms.", level: 1},
+        {role: "assistant", content: "Photosynthesis is the process plants use to make food. They use sunlight, water and carbon dioxide to produce sugars and release oxygen.\n\nThis is a sample answer for exploring the chat interface."}
+      ], report: {
+        answer: "Photosynthesis is the process plants use to make food.",
+        risk: 20, confidence: 80, status: "Illustrative sample",
+        claims: [{claim: "Plants use sunlight to make sugars.", status: "SUPPORTED", reason: "Example only; not a live verification."}],
+        evidence: [{title: "Sample learning note", text: "Plants use light energy to convert water and carbon dioxide into sugars, releasing oxygen."}],
+        iterations: 0, raw: {sample: true}
+      }
+    }];
+    state.activeChatId = "demo-example";
+    state.history = [];
+    renderRecent();
+    renderMessages();
+    renderReport(activeChat().report);
+    state.history = [{question: "Explain photosynthesis in simple terms. (sample)",
+      answer: activeChat().messages[1].content, report: activeChat().report, time: new Date()}];
+    renderHistory();
+    showView("chat");
+  }
+
+  $("demoLogin").addEventListener("click", async () => {
+    $("authError").textContent = "";
+    $("demoLogin").disabled = true;
+    $("authSubmit").disabled = true;
+    try {
+      const data = await authCall("demo", {});
+      $("authPassword").value = "";
+      setUser(data.email, true);
+    } catch (err) {
+      $("authError").textContent = err.message;
+    } finally {
+      $("demoLogin").disabled = false;
+      $("authSubmit").disabled = false;
+    }
+  });
 
   async function authCall(path, body) {
     const r = await fetch("/api/auth/" + path, {
@@ -89,7 +138,7 @@
   async function checkSession() {
     try {
       const r = await fetch("/api/auth/me");
-      if (r.ok) { setUser((await r.json()).email); return; }
+      if (r.ok) { const data = await r.json(); setUser(data.email, data.demo === true); return; }
     } catch { /* server unreachable: fall through to the login screen */ }
     showAuth();
   }
@@ -239,7 +288,7 @@
             <div class="message-bubble">${user ? esc(m.content) : answerHtml(m)}</div>
             ${user ? "" : riskLegend(m)}
             ${!user && m.notes && m.notes.length ? `<div class="msg-notes">${m.notes.map(n => `<div>ⓘ ${esc(n)}</div>`).join("")}</div>` : ""}
-            ${!user ? `<div class="message-tools"><button data-copy="${i}">Copy answer</button><button data-again="${i}">Ask again</button></div>` : ""}
+            ${!user ? `<div class="message-tools"><button data-copy="${i}">Copy answer</button><button data-again="${i}">Ask again</button>${"speechSynthesis" in window ? `<button data-speak="${i}">🔊 Listen</button>` : ""}</div>` : ""}
           </div>
         </article>
       `;
@@ -472,6 +521,7 @@
       {role: "loading", content: ""}
     );
 
+    const sessionVersion = state.sessionVersion;
     state.busy = true;
     $("sendBtn").disabled = true;
     $("messageInput").value = "";
@@ -490,6 +540,7 @@
         body: JSON.stringify({query: question, level: state.level, attachments})
       });
 
+      if (sessionVersion !== state.sessionVersion) return;
       if (response.status === 401) {          // session expired
         showAuth();
         throw new Error("Your session expired. Please log in again.");
@@ -532,6 +583,7 @@
 
       renderHistory();
     } catch (error) {
+      if (sessionVersion !== state.sessionVersion) return;
       chat.messages = chat.messages.filter(m => m.role !== "loading");
       chat.messages.push({
         role: "assistant",
@@ -541,6 +593,7 @@
       });
       renderReport(null);
     } finally {
+      if (sessionVersion !== state.sessionVersion) return;
       state.busy = false;
       $("sendBtn").disabled = false;
       renderMessages();
@@ -697,6 +750,11 @@
   $("authForm").addEventListener("submit", submitAuth);
   $("logoutBtn").addEventListener("click", async () => {
     try { await fetch("/api/auth/logout", {method: "POST"}); } catch { /* ignore */ }
+    state.sessionVersion++;
+    state.busy = false;
+    $("sendBtn").disabled = false;
+    state.pending.forEach(a => { if (a.thumb) URL.revokeObjectURL(a.thumb); });
+    state.pending = []; renderChips();
     state.chats = []; state.history = []; state.activeChatId = null;
     newChat(); renderReport(null);
     $("profileName").textContent = "Cognify workspace";
@@ -714,6 +772,81 @@
     if (removed && removed.thumb) URL.revokeObjectURL(removed.thumb);
     renderChips();
   });
+
+  // ---------------- audio: voice input (mic) + read aloud (Listen) ----------------
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognizer = null, listening = false, speakingIndex = null;
+
+  function stopListening() {
+    if (recognizer && listening) { try { recognizer.stop(); } catch { /* already stopped */ } }
+  }
+
+  function setMicUI(on) {
+    listening = on;
+    const btn = $("micBtn");
+    btn.classList.toggle("recording", on);
+    btn.setAttribute("aria-pressed", String(on));
+    btn.title = on ? "Stop listening" : "Speak your question";
+  }
+
+  function toggleMic() {
+    if (!SpeechRec) { toast("Voice input isn't supported in this browser. Please use Chrome or Edge."); return; }
+    if (listening) { stopListening(); return; }
+    const input = $("messageInput");
+    const base = input.value ? input.value.replace(/\s+$/, "") + " " : "";
+    recognizer = new SpeechRec();
+    recognizer.lang = navigator.language || "en-US";
+    recognizer.interimResults = true;
+    recognizer.continuous = true;
+
+    recognizer.onresult = ev => {
+      let text = "";
+      for (let i = 0; i < ev.results.length; i++) text += ev.results[i][0].transcript;
+      input.value = base + text;
+      input.dispatchEvent(new Event("input"));      // reuse the existing auto-resize
+    };
+    recognizer.onerror = ev => {
+      if (ev.error === "not-allowed" || ev.error === "service-not-allowed") toast("Microphone access was blocked. Allow it in your browser to use voice input.");
+      else if (ev.error === "no-speech") toast("I didn't hear anything. Try again.");
+      else if (ev.error !== "aborted") toast("Voice input error: " + ev.error);
+    };
+    recognizer.onend = () => { setMicUI(false); input.focus(); };
+
+    try { recognizer.start(); setMicUI(true); }
+    catch { setMicUI(false); }
+  }
+
+  function stopSpeaking() {
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    speakingIndex = null;
+    document.querySelectorAll("[data-speak].speaking").forEach(b => { b.classList.remove("speaking"); b.textContent = "🔊 Listen"; });
+  }
+
+  function speak(index, btn) {
+    const msg = activeChat()?.messages[index];
+    if (!msg || !msg.content) return;
+    const wasThis = speakingIndex === index;
+    stopSpeaking();
+    if (wasThis) return;                             // second click = stop
+
+    const utter = new SpeechSynthesisUtterance(msg.content);
+    utter.lang = navigator.language || "en-US";
+    utter.onend = utter.onerror = () => { if (speakingIndex === index) stopSpeaking(); };
+    speakingIndex = index;
+    btn.classList.add("speaking");
+    btn.textContent = "⏹ Stop";
+    window.speechSynthesis.speak(utter);
+  }
+
+  $("micBtn").addEventListener("click", toggleMic);
+  document.addEventListener("click", e => {
+    const btn = e.target.closest("[data-speak]");
+    if (btn) speak(Number(btn.dataset.speak), btn);
+  });
+  // stop audio when sending, starting a new chat or leaving the page
+  $("chatForm").addEventListener("submit", () => { stopListening(); stopSpeaking(); });
+  $("newChatBtn").addEventListener("click", stopSpeaking);
+  window.addEventListener("beforeunload", () => { stopListening(); stopSpeaking(); });
 
   setAuthMode("login");
   setLevel(state.level in LEVEL_NAME ? state.level : 2);

@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#090b14">
   <title>Cognify-AI | Answers you can trust</title>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/frontend/style.css">
+  <link rel="stylesheet" href="/frontend/style.css?v=demo1">
 </head>
 <body>
 <div class="auth-screen" id="authScreen" hidden>
@@ -25,6 +25,7 @@
     <small class="auth-hint" id="authHint" hidden>Use at least 10 characters.</small>
     <div class="auth-error" id="authError" role="alert"></div>
     <button class="auth-submit" id="authSubmit" type="submit">Log in</button>
+    <button class="demo-login" id="demoLogin" type="button">Demo Login</button>
   </form>
 </div>
 
@@ -71,6 +72,7 @@
       <button id="mobileMenu" class="icon-button mobile-only">☰</button>
       <div class="breadcrumbs">Cognify-AI <span>/</span> <strong id="pageTitle">Chat</strong></div>
       <div class="topbar-actions">
+        <span class="demo-indicator" id="demoIndicator" hidden>Demo Mode</span>
         <label class="risk-switch" title="Colour each statement by hallucination risk">
           <input type="checkbox" id="riskToggle" role="switch" aria-checked="false">
           <span class="risk-switch-track"><span class="risk-switch-thumb"></span></span>
@@ -138,6 +140,7 @@
           <div class="composer-bottom">
             <div class="composer-left">
               <button type="button" id="attachBtn" class="attach-button" title="Add photos or files" aria-label="Add photos or files">＋</button>
+              <button type="button" id="micBtn" class="attach-button mic-button" title="Speak your question" aria-label="Voice input" aria-pressed="false">🎤</button>
               <span class="composer-hint">✳ Responses are checked for consistency and evidence.</span>
             </div>
             <button id="sendBtn" class="send-button" type="submit">↑</button>
@@ -208,6 +211,6 @@
 </div>
 
 <div class="toast" id="toast"></div>
-<script src="/frontend/script.js" defer></script>
+<script src="/frontend/script.js?v=demo1" defer></script>
 </body>
 </html>

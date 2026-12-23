@@ -67,6 +67,8 @@ def _throttled(email: str) -> bool:
 
 def require_user(request: Request) -> dict:
     """FastAPI dependency: the endpoint needs a logged-in user."""
+    if request.session.get("demo") is True:
+        return {"id": "demo", "email": "Demo guest", "demo": True}
     if not config.AUTH_REQUIRED:
         return {"email": "local"}
     user_id = request.session.get("user_id")
@@ -192,6 +194,14 @@ def login(data: LoginData, request: Request):
     return {"message": "Logged in successfully.", "email": user["email"]}
 
 
+@router.post("/demo")
+def demo_login(request: Request):
+    """Create a guest session without creating or accessing a real account."""
+    request.session.clear()
+    request.session["demo"] = True
+    return {"email": "Demo guest", "demo": True}
+
+
 @router.post("/logout")
 def logout(request: Request):
     request.session.clear()
@@ -200,11 +210,13 @@ def logout(request: Request):
 
 @router.get("/me")
 def me(request: Request):
+    if request.session.get("demo") is True:
+        return {"email": "Demo guest", "demo": True}
     user_id = request.session.get("user_id")
     if not user_id:
         raise HTTPException(status_code=401, detail="Please log in.")
 
-    return {"email": request.session.get("email")}
+    return {"email": request.session.get("email"), "demo": False}
 
 
 @router.post("/forgot-password")
